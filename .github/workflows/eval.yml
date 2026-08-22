@@ -1,0 +1,58 @@
+name: LLM Eval - Regression Detection
+
+on:
+  pull_request:
+    paths:
+      - "prompts/**"
+      - "golden_dataset/**"
+      - "src/**"
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Detect changed prompt version
+        id: detect
+        run: |
+          CHANGED=$(git diff --name-only origin/${{ github.base_ref }} -- prompts/ | grep -oP 'email_classifier_\K[^.]+' | tail -n 1)
+          echo "version=${CHANGED:-v1}" >> "$GITHUB_OUTPUT"
+
+      - name: Run eval
+        id: eval
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          python run_eval.py --prompt-version ${{ steps.detect.outputs.version }} --report-out reports/pr_report.html
+
+      - name: Upload diff report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-diff-report
+          path: reports/pr_report.html
+
+      - name: Comment on PR
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const status = "${{ steps.eval.outcome }}" === "success" ? "✅ Eval passed" : "🚨 Eval failed - critical regressions detected";
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: `${status}\n\nFull diff report uploaded as a workflow artifact ("eval-diff-report").`
+            });
+
+      # run_eval.py exits 1 on critical regressions, which fails this job and blocks merge
+      # if this workflow is set as a required status check in branch protection.

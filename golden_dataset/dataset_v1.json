@@ -1,0 +1,167 @@
+{
+  "dataset_version": "v1",
+  "created_at": "2026-08-01T00:00:00Z",
+  "description": "Hand-written, human-verified golden set for the email triage classifier. Not LLM-generated.",
+  "cases": [
+    {
+      "id": "case_001",
+      "input": "I was charged $49.99 twice on my card this month for the Pro plan. Can you refund the extra charge?",
+      "expected_category": "billing",
+      "expected_summary": "Customer was double-charged for their Pro plan subscription and wants the extra charge refunded.",
+      "expected_difficulty": "easy",
+      "notes": "Clean, unambiguous billing case with a specific dollar amount."
+    },
+    {
+      "id": "case_002",
+      "input": "Every time I try to export a report as CSV the page just freezes. Chrome, latest version, happens every time.",
+      "expected_category": "technical",
+      "expected_summary": "Customer's CSV export freezes the page every time in Chrome.",
+      "expected_difficulty": "easy",
+      "notes": "Clear reproducible bug report."
+    },
+    {
+      "id": "case_003",
+      "input": "I forgot my password and the reset email never arrives. Checked spam. This is the third time I've tried.",
+      "expected_category": "account",
+      "expected_summary": "Customer isn't receiving the password reset email after multiple attempts.",
+      "expected_difficulty": "easy",
+      "notes": "Standard account access issue."
+    },
+    {
+      "id": "case_004",
+      "input": "Just wanted to say the new onboarding flow is so much smoother than before, nice work!",
+      "expected_category": "general",
+      "expected_summary": "Customer is giving positive feedback about the new onboarding flow.",
+      "expected_difficulty": "easy",
+      "notes": "Pure positive feedback, no action needed."
+    },
+    {
+      "id": "case_005",
+      "input": "My invoice shows I'm on the annual plan but I was told at signup it would be monthly billing. Can someone explain why I can't access the API endpoints listed in my plan either?",
+      "expected_category": "billing",
+      "expected_summary": "Customer disputes being billed annually instead of monthly and also can't access included API endpoints.",
+      "expected_difficulty": "hard",
+      "notes": "Two issues in one email (billing dispute + technical access). Primary ask is the billing discrepancy, so billing wins, but a model could reasonably pick technical."
+    },
+    {
+      "id": "case_006",
+      "input": "wat",
+      "expected_category": "general",
+      "expected_summary": "Email content is too short or unclear to determine a specific issue.",
+      "expected_difficulty": "hard",
+      "notes": "Extremely short, no signal. Tests graceful fallback to general rather than a hallucinated guess."
+    },
+    {
+      "id": "case_007",
+      "input": "oh WONDERFUL, another update that broke my integration right before my client demo. love that for me. can someone tell me why webhooks stopped firing after todays deploy",
+      "expected_category": "technical",
+      "expected_summary": "Customer's webhooks stopped firing after a recent deploy, ahead of an important demo.",
+      "expected_difficulty": "medium",
+      "notes": "Sarcastic tone. Underlying issue is technical (webhooks broken) - model should not be thrown off by sarcasm or misclassify as a complaint/general."
+    },
+    {
+      "id": "case_008",
+      "input": "necesito cambiar el email de mi cuenta pero el boton de settings no funciona, me da error 403",
+      "expected_category": "account",
+      "expected_summary": "Customer wants to change their account email but the settings button gives a 403 error.",
+      "expected_difficulty": "hard",
+      "notes": "Mixed language (Spanish). Contains both account (email change) and technical (403 error) signals; primary intent is an account change blocked by an error, so account is the better fit."
+    },
+    {
+      "id": "case_009",
+      "input": "Hi, quick q - does the enterprise tier include SSO and custom roles? Evaluating you against two competitors this week.",
+      "expected_category": "general",
+      "expected_summary": "Prospective customer is asking whether the enterprise tier includes SSO and custom roles.",
+      "expected_difficulty": "medium",
+      "notes": "Pre-sales inquiry, not an existing account issue. Should not be misclassified as account or billing."
+    },
+    {
+      "id": "case_010",
+      "input": "cancel my subscription immediately i was never told about the price increase and i am extremely unhappy",
+      "expected_category": "billing",
+      "expected_summary": "Customer wants to cancel their subscription due to an unexpected price increase.",
+      "expected_difficulty": "medium",
+      "notes": "Emotional/angry tone, all lowercase, no punctuation. Underlying issue is still billing."
+    },
+    {
+      "id": "case_011",
+      "input": "The dashboard shows my team has 12 seats used but we only have 9 employees. Also is there a way to bulk-invite people?",
+      "expected_category": "technical",
+      "expected_summary": "Customer's dashboard shows an incorrect seat count and they're asking about bulk-inviting users.",
+      "expected_difficulty": "hard",
+      "notes": "Data discrepancy bug plus a feature question. Primary reported problem (wrong count) is technical."
+    },
+    {
+      "id": "case_012",
+      "input": "Please delete my account and all associated data. Also please confirm you've deleted it per GDPR.",
+      "expected_category": "account",
+      "expected_summary": "Customer is requesting full account deletion and GDPR deletion confirmation.",
+      "expected_difficulty": "easy",
+      "notes": "Clear account deletion request."
+    },
+    {
+      "id": "case_013",
+      "input": "refund",
+      "expected_category": "billing",
+      "expected_summary": "Customer is requesting a refund with no further detail provided.",
+      "expected_difficulty": "hard",
+      "notes": "One-word email. Tests whether model over-interprets or correctly maps a bare keyword to the obvious category."
+    },
+    {
+      "id": "case_014",
+      "input": "I keep getting logged out every 5 minutes on mobile, but it's fine on desktop. Using iOS 18, app version 4.2.1.",
+      "expected_category": "technical",
+      "expected_summary": "Customer is being logged out every 5 minutes on the iOS app but not on desktop.",
+      "expected_difficulty": "medium",
+      "notes": "Could be confused with 'account' since it's about logins, but the root cause is a platform-specific bug, so technical is correct."
+    },
+    {
+      "id": "case_015",
+      "input": "Your competitor just launched a feature that lets you export directly to Notion. Any plans to build that?",
+      "expected_category": "general",
+      "expected_summary": "Customer is asking whether a direct Notion export feature is planned.",
+      "expected_difficulty": "medium",
+      "notes": "Feature request, no bug, no account/billing content."
+    },
+    {
+      "id": "case_016",
+      "input": "I updated my card on file last week and it still shows the old expired card when I go to check out. Tried 3 different browsers.",
+      "expected_category": "billing",
+      "expected_summary": "Customer's updated payment card isn't showing correctly at checkout despite trying multiple browsers.",
+      "expected_difficulty": "hard",
+      "notes": "Looks technical (browser troubleshooting) but the domain is billing/payment method, so billing is the better primary category."
+    },
+    {
+      "id": "case_017",
+      "input": "asdkjf ok so basically nothing works, the whole site is just broken for me right now, please help ASAP this is urgent!!!",
+      "expected_category": "technical",
+      "expected_summary": "Customer reports the entire site is broken for them and needs urgent help.",
+      "expected_difficulty": "medium",
+      "notes": "Vague but urgent complaint with no specifics. Should still map to technical, not general, given 'site is broken'."
+    },
+    {
+      "id": "case_018",
+      "input": "Can I add a second admin to my account? Also, will that change our monthly price?",
+      "expected_category": "account",
+      "expected_summary": "Customer wants to add a second admin and is asking if that affects the monthly price.",
+      "expected_difficulty": "hard",
+      "notes": "Account change with a billing follow-up question. Primary ask is adding an admin (account), pricing is secondary."
+    },
+    {
+      "id": "case_019",
+      "input": "j'adore votre produit mais j'ai un souci: impossible de me connecter depuis hier, erreur 401 a chaque fois",
+      "expected_category": "account",
+      "expected_summary": "Customer loves the product but has been unable to log in since yesterday due to a 401 error.",
+      "expected_difficulty": "hard",
+      "notes": "French, positive framing followed by a real login/auth issue. Should not be misfiled as general just because of the compliment."
+    },
+    {
+      "id": "case_020",
+      "input": "Following up on ticket #48213 from last week about the missing invoice PDF - still haven't received it.",
+      "expected_category": "billing",
+      "expected_summary": "Customer is following up on a still-missing invoice PDF from a prior ticket.",
+      "expected_difficulty": "medium",
+      "notes": "References a previous ticket; tests whether model still classifies correctly for a follow-up-style email."
+    }
+  ]
+}
