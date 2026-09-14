@@ -3,7 +3,7 @@ Thin wrapper around the Gemini API.
 
 Swapped in place of OpenAI: same role in the pipeline (call an LLM, get text back,
 report token usage), different provider underneath. If you ever want to swap providers
-again, this is the only file that should need to change.
+again, this is the only file that need to change.
 """
 from __future__ import annotations
 
