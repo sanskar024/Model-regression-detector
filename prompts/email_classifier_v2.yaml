@@ -4,7 +4,7 @@ description: >
   Attempted simplification - removed few-shot examples and category definitions to shorten
   the prompt and cut token usage. This is intentionally weaker so the pipeline has a real
   regression to catch (use it to demo the eval system).
-model: gemini-1.5-flash
+model: gemini-2.5-flash
 
 system_prompt: |
   Classify this customer support email as billing, technical, account, or general.

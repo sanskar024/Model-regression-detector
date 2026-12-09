@@ -63,6 +63,9 @@ def _call_gemini_sync(model_name: str, system_prompt: str, user_content: str) ->
     if usage is not None:
         input_tokens = getattr(usage, "prompt_token_count", None)
         output_tokens = getattr(usage, "candidates_token_count", None)
+        total = getattr(usage, "total_token_count", None)
+        if total is not None and input_tokens is not None and total >= input_tokens:
+            output_tokens = total - input_tokens
 
     return LLMResponse(text=text, latency_ms=latency_ms, input_tokens=input_tokens, output_tokens=output_tokens)
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import os
 import pathlib
 import time
@@ -15,7 +16,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from src.classifier import classify_email
-from src.llm_client import call_gemini
+from src.llm_client import LLMResponse, call_gemini
 from src.prompt_config import PromptConfig, TestCaseResult
 
 WARNING_THRESHOLD = float(os.environ.get("WARNING_THRESHOLD", 3.0))
@@ -23,7 +24,7 @@ CRITICAL_THRESHOLD = float(os.environ.get("CRITICAL_THRESHOLD", 8.0))
 DRIFT_WINDOW = int(os.environ.get("DRIFT_WINDOW", 7))
 DRIFT_THRESHOLD = float(os.environ.get("DRIFT_THRESHOLD", 5.0))
 
-JUDGE_MODEL = os.environ.get("GEMINI_JUDGE_MODEL", "gemini-1.5-flash")
+JUDGE_MODEL = os.environ.get("GEMINI_JUDGE_MODEL", "gemini-2.5-flash")
 
 _JUDGE_PROMPT = """You are grading the quality of an AI-generated one-sentence email summary.
 Score the CANDIDATE summary against the REFERENCE summary on a 1-5 scale for how well it
@@ -47,16 +48,16 @@ def load_golden_dataset(path: str | pathlib.Path) -> dict:
         return json.load(f)
 
 
-async def _judge_summary(reference: str, candidate: str) -> int | None:
+async def _judge_summary(reference: str, candidate: str) -> tuple[int | None, LLMResponse | None]:
     """LLM-as-judge relevance scoring. Falls back to None if judging fails - we don't
     want a flaky judge call to sink the whole eval run."""
     try:
         prompt = _JUDGE_PROMPT.format(reference=reference, candidate=candidate)
         response = await call_gemini(JUDGE_MODEL, "You are a strict, consistent grader.", prompt)
-        digit = "".join(ch for ch in response.text.strip() if ch.isdigit())
-        return int(digit[0]) if digit else None
+        digit = response.text.strip()
+        return (int(digit) if digit in {"1", "2", "3", "4", "5"} else None), response
     except Exception:
-        return None
+        return None, None
 
 
 async def _run_single_case(prompt_config: PromptConfig, case: dict, max_concurrency_sem: asyncio.Semaphore) -> TestCaseResult:
@@ -65,7 +66,7 @@ async def _run_single_case(prompt_config: PromptConfig, case: dict, max_concurre
         try:
             result, llm_response = await classify_email(prompt_config, case["input"])
             latency_ms = llm_response.latency_ms
-            judge_score = await _judge_summary(case["expected_summary"], result.summary)
+            judge_score, judge_response = await _judge_summary(case["expected_summary"], result.summary)
 
             return TestCaseResult(
                 case_id=case["id"],
@@ -80,6 +81,8 @@ async def _run_single_case(prompt_config: PromptConfig, case: dict, max_concurre
                 output_tokens=llm_response.output_tokens,
                 category_match=(result.category == case["expected_category"]),
                 judge_score=judge_score,
+                judge_input_tokens=judge_response.input_tokens if judge_response else None,
+                judge_output_tokens=judge_response.output_tokens if judge_response else None,
                 error=None,
             )
         except Exception as exc:  # noqa: BLE001 - a failing case should be recorded, not crash the run
@@ -120,6 +123,20 @@ def summarize_run(prompt_config: PromptConfig, dataset: dict, results: list[Test
     input_tokens = sum(r.input_tokens or 0 for r in results)
     output_tokens = sum(r.output_tokens or 0 for r in results)
 
+    judge_input = sum(r.judge_input_tokens or 0 for r in results)
+    judge_output = sum(r.judge_output_tokens or 0 for r in results)
+    counts = [input_tokens, output_tokens, judge_input, judge_output]
+    names = ["CLASSIFIER_INPUT", "CLASSIFIER_OUTPUT", "JUDGE_INPUT", "JUDGE_OUTPUT"]
+    rates = [os.getenv(f"{name}_USD_PER_MILLION") for name in names]
+    complete = all(None not in (r.input_tokens, r.output_tokens, r.judge_input_tokens,
+                                r.judge_output_tokens) for r in results)
+    cost = None
+    if complete and all(rates):
+        prices = [float(rate) for rate in rates]
+        if not all(math.isfinite(price) and price >= 0 for price in prices):
+            raise ValueError("Token prices must be finite, nonnegative USD amounts")
+        cost = sum(count * price for count, price in zip(counts, prices)) / 1_000_000
+
     return {
         "prompt_version": prompt_config.version,
         "dataset_version": dataset["dataset_version"],
@@ -128,8 +145,9 @@ def summarize_run(prompt_config: PromptConfig, dataset: dict, results: list[Test
         "pass_rate": round(100.0 * passed / total, 2) if total else 0.0,
         "avg_judge_score": round(sum(judge_scores) / len(judge_scores), 2) if judge_scores else None,
         "avg_latency_ms": round(sum(latencies) / len(latencies), 2) if latencies else None,
-        "total_input_tokens": input_tokens,
-        "total_output_tokens": output_tokens,
+        "estimated_cost_usd": cost,
+        "total_input_tokens": input_tokens + judge_input,
+        "total_output_tokens": output_tokens + judge_output,
         "total_cases": total,
         "passed_cases": passed,
     }

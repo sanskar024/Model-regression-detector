@@ -12,6 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:
@@ -23,16 +25,27 @@ jobs:
       - name: Detect changed prompt version
         id: detect
         run: |
-          CHANGED=$(git diff --name-only origin/${{ github.base_ref }} -- prompts/ | grep -oP 'email_classifier_\K[^.]+' | tail -n 1)
+          CHANGED=$(git diff --name-only --diff-filter=AM "${{ github.event.pull_request.base.sha }}" HEAD -- prompts/ | sed -n 's|^prompts/email_classifier_\([a-zA-Z0-9_-]*\)\.yaml$|\1|p' | tail -n 1)
           echo "version=${CHANGED:-v1}" >> "$GITHUB_OUTPUT"
 
       - name: Run eval
         id: eval
         env:
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-2.5-flash' }}
+          CLASSIFIER_INPUT_USD_PER_MILLION: ${{ vars.CLASSIFIER_INPUT_USD_PER_MILLION }}
+          CLASSIFIER_OUTPUT_USD_PER_MILLION: ${{ vars.CLASSIFIER_OUTPUT_USD_PER_MILLION }}
+          JUDGE_INPUT_USD_PER_MILLION: ${{ vars.JUDGE_INPUT_USD_PER_MILLION }}
+          JUDGE_OUTPUT_USD_PER_MILLION: ${{ vars.JUDGE_OUTPUT_USD_PER_MILLION }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
         run: |
-          python run_eval.py --prompt-version ${{ steps.detect.outputs.version }} --report-out reports/pr_report.html
+          git worktree add --detach "$RUNNER_TEMP/base" "${{ github.event.pull_request.base.sha }}"
+          baseline="${{ steps.detect.outputs.version }}"
+          if [[ ! -f "$RUNNER_TEMP/base/prompts/email_classifier_${baseline}.yaml" ]]; then
+            baseline=v1
+          fi
+          python run_eval.py --prompts-dir "$RUNNER_TEMP/base/prompts" --prompt-version "$baseline" --no-slack
+          python run_eval.py --prompt-version "${{ steps.detect.outputs.version }}" --report-out reports/pr_report.html
 
       - name: Upload diff report artifact
         if: always()
@@ -46,7 +59,7 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            const status = "${{ steps.eval.outcome }}" === "success" ? "✅ Eval passed" : "🚨 Eval failed - critical regressions detected";
+            const status = "${{ steps.eval.outcome }}" === "success" ? "✅ Eval passed" : "🚨 Eval failed — see workflow logs";
             github.rest.issues.createComment({
               issue_number: context.issue.number,
               owner: context.repo.owner,

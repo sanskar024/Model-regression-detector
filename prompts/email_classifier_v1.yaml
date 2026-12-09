@@ -1,7 +1,7 @@
 version: v1
 created_at: "2026-08-01T00:00:00Z"
 description: "Baseline classifier prompt. Explicit category definitions + few-shot examples."
-model: gemini-1.5-flash
+model: gemini-2.5-flash
 
 system_prompt: |
   You are a customer support email triage assistant. Read the customer email and classify it

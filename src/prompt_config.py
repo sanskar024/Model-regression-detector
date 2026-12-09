@@ -6,6 +6,7 @@ to reproduce a classification run: which prompt text, which few-shot examples, w
 """
 from __future__ import annotations
 
+import os
 import pathlib
 from datetime import datetime
 from typing import Literal
@@ -34,6 +35,8 @@ class PromptConfig(BaseModel):
         path = pathlib.Path(path)
         with open(path, "r", encoding="utf-8") as f:
             raw = yaml.safe_load(f)
+        if os.getenv("GEMINI_MODEL"):
+            raw["model"] = os.environ["GEMINI_MODEL"]
         return cls(**raw)
 
     @classmethod
@@ -67,6 +70,8 @@ class TestCaseResult(BaseModel):
     latency_ms: float
     input_tokens: int | None
     output_tokens: int | None
+    judge_input_tokens: int | None = None
+    judge_output_tokens: int | None = None
     category_match: bool
     judge_score: int | None = None  # 1-5 LLM-as-judge relevance score for the summary
     error: str | None = None

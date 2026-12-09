@@ -52,6 +52,10 @@ def get_connection(db_path: str | pathlib.Path = DB_PATH) -> sqlite3.Connection:
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     conn.executescript(_SCHEMA)
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if "estimated_cost_usd" not in {row[1] for row in conn.execute("PRAGMA table_info(runs)")}:
+            conn.execute("ALTER TABLE runs ADD COLUMN estimated_cost_usd REAL")
     return conn
 
 
@@ -60,8 +64,8 @@ def save_run(conn: sqlite3.Connection, run_summary: dict, case_results: list[dic
         """
         INSERT INTO runs (prompt_version, dataset_version, model, timestamp, pass_rate,
                            avg_judge_score, avg_latency_ms, total_input_tokens, total_output_tokens,
-                           total_cases, passed_cases)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                           total_cases, passed_cases, estimated_cost_usd)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             run_summary["prompt_version"],
@@ -75,6 +79,7 @@ def save_run(conn: sqlite3.Connection, run_summary: dict, case_results: list[dic
             run_summary.get("total_output_tokens"),
             run_summary["total_cases"],
             run_summary["passed_cases"],
+            run_summary.get("estimated_cost_usd"),
         ),
     )
     run_id = cur.lastrowid

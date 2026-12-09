@@ -3,4 +3,5 @@ __pycache__/
 *.pyc
 data/*.db
 reports/*.html
-.streamlit/
+.streamlit/*
+!.streamlit/config.toml

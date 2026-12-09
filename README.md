@@ -9,7 +9,7 @@ users in production.
 ## What's actually in here
 
 - **The feature under test**: a customer-support email classifier (`src/classifier.py`),
-  built on the Gemini API (`gemini-1.5-flash` by default).
+  built on the Gemini API (`gemini-2.5-flash` by default).
 - **Versioned prompts** (`prompts/*.yaml`): each prompt version is a file, not a string in
   code. `v1` is the real baseline; `v2` is a deliberately weakened version (fewer
   instructions, no few-shot examples) so you have something real to catch.
@@ -68,8 +68,8 @@ Docker:
 docker build -t regression-detector .
 docker run --env-file .env regression-detector --prompt-version v1
 # or run the dashboard instead:
-docker run --env-file .env -p 8501:8501 regression-detector \
-  streamlit run streamlit_app.py --server.address 0.0.0.0
+docker run --env-file .env -p 8501:8501 --entrypoint streamlit regression-detector \
+  run streamlit_app.py --server.address 0.0.0.0
 ```
 
 ## Adding new test cases to the golden dataset
@@ -133,3 +133,16 @@ quality, and the dataset is hand-labeled and designed to include the exact edge 
 (sarcasm, mixed language, multi-intent emails) that make classifiers actually fail in
 production. Anyone can write a script that calls a model twice and diffs the output; fewer
 people can explain why they picked those 20 specific test cases.
+
+### Token usage and cost
+
+The pull-request workflow evaluates the base prompt and candidate on the same
+dataset. Both evaluations consume tokens. Set the four pricing variables below
+as GitHub Actions repository variables to include cost estimates in CI reports.
+
+Set the four USD-per-million-token rates in `.env.example` in your local `.env`
+using the prices for your classifier and judge models and billing tier. New
+runs count both calls and save the estimate with the run. Missing prices or
+incomplete provider usage leave the estimate unavailable. Existing runs keep
+their original classifier-only counts. Set `GEMINI_MODEL` and
+`GEMINI_JUDGE_MODEL` to models enabled for your Gemini account.

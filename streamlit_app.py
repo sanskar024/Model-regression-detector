@@ -14,12 +14,13 @@ import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
 
-from src.eval_engine import check_slow_drift, compute_diff, load_golden_dataset, run_eval, summarize_run
+load_dotenv()
+
+from src.eval_engine import CRITICAL_THRESHOLD, WARNING_THRESHOLD, check_slow_drift, compute_diff, load_golden_dataset, run_eval, summarize_run
 from src.prompt_config import PromptConfig
 from src.slack_alerts import build_slack_payload, send_slack_alert
 from src.storage import get_case_results, get_connection, get_previous_run, get_recent_runs, save_run
 
-load_dotenv()
 
 st.set_page_config(page_title="Model Regression Detector", page_icon="🔍", layout="wide")
 
@@ -38,11 +39,6 @@ def _available_prompt_versions() -> list[str]:
 
 def _case_result_to_dict(r) -> dict:
     return r.model_dump()
-
-
-@st.cache_resource
-def _conn():
-    return get_connection()
 
 
 def _run_history_df(conn) -> pd.DataFrame:
@@ -69,9 +65,9 @@ if not versions:
 selected_version = st.sidebar.selectbox("Prompt version", versions, index=len(versions) - 1 if versions else 0)
 max_concurrency = st.sidebar.slider("Max concurrency", 1, 10, 5)
 send_slack = st.sidebar.checkbox("Send Slack alert on completion", value=bool(os.environ.get("SLACK_WEBHOOK_URL")))
-run_clicked = st.sidebar.button("▶ Run eval", type="primary", use_container_width=True, disabled=not versions)
+run_clicked = st.sidebar.button("▶ Run eval", type="primary", use_container_width=True, disabled=not versions or not os.getenv("GEMINI_API_KEY"))
 
-conn = _conn()
+conn = get_connection()
 
 if run_clicked:
     with st.spinner(f"Running golden dataset against prompt {selected_version}..."):
@@ -80,6 +76,8 @@ if run_clicked:
             dataset = load_golden_dataset(DATASET_PATH)
 
             results = asyncio.run(run_eval(prompt_config, dataset, max_concurrency=max_concurrency))
+            if not results or all(result.error for result in results):
+                raise RuntimeError("Evaluation produced no valid classifier results. Check model access and configuration.")
             run_summary = summarize_run(prompt_config, dataset, results)
 
             prev_run_row = get_previous_run(conn, before_run_id=10**9)
@@ -139,7 +137,7 @@ st.line_chart(chart_df.set_index("label")["pass_rate"])
 # Run history table + drill-down
 # ---------------------------------------------------------------------------
 st.subheader("Run history")
-display_df = df[["run_id", "prompt_version", "model", "timestamp", "pass_rate", "avg_judge_score", "avg_latency_ms", "passed_cases", "total_cases"]].sort_values("run_id", ascending=False)
+display_df = df[["run_id", "prompt_version", "model", "timestamp", "pass_rate", "avg_judge_score", "avg_latency_ms", "passed_cases", "total_cases", "total_input_tokens", "total_output_tokens", "estimated_cost_usd"]].sort_values("run_id", ascending=False)
 st.dataframe(display_df, use_container_width=True, hide_index=True)
 
 st.subheader("Inspect a run")
@@ -150,6 +148,8 @@ if "last_run_id" in st.session_state and st.session_state["last_run_id"] in run_
 selected_run_id = st.selectbox("Run", run_ids, index=default_idx, format_func=lambda rid: f"Run #{rid}")
 
 selected_run = df[df["run_id"] == selected_run_id].iloc[0]
+cost = selected_run["estimated_cost_usd"]
+st.metric("Estimated token cost (USD)", f"${cost:,.6f}" if pd.notna(cost) else "Unavailable")
 prior_rows = df[df["run_id"] < selected_run_id]
 prior_run = prior_rows.iloc[-1] if not prior_rows.empty else None
 
@@ -173,7 +173,7 @@ if prior_run is not None:
 
     delta = round(selected_run["pass_rate"] - prior_run["pass_rate"], 2)
     drop = -delta
-    status = "critical" if drop >= 8 else "warning" if drop >= 3 else "pass"
+    status = "critical" if drop >= CRITICAL_THRESHOLD else "warning" if drop >= WARNING_THRESHOLD else "pass"
 
     st.markdown(f"**Status:** {STATUS_EMOJI[status]} :{STATUS_COLOR[status]}[{status.upper()}]  |  **Δ pass rate:** {delta:+.2f} pts vs run #{int(prior_run['run_id'])}")
 
